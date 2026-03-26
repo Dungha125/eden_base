@@ -1,0 +1,5 @@
+venv/
+eden-tts/venv/
+__pycache__/
+*.pyc
+outputs/

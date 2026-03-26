@@ -1,0 +1,15 @@
+venv/
+__pycache__/
+
+# Datasets / processed audio (large)
+dataset_*/
+LJ_V1/
+
+# Training artifacts (large)
+eden-tts/checkpoints/
+eden-tts/outputs/
+eden-tts/data/
+
+# Local demo audio (large)
+*.wav
+

@@ -1,0 +1,59 @@
+1 chỗ thay đổi (bilingual fine-tune)
+-----------------------------------
+File: eden_base/eden-tts/train.py
+
+Thay đổi:
+- Sau khi `restore_checkpoint(...)` (checkpoint huan luyen tieng Anh) vao model,
+  reset lai `optimizer = optim.Adam(model.parameters())`.
+
+Ly do:
+- Khi tiep tuc fine-tune voi data tieng Viet/bo song ngon ngu (bilingual),
+  optimizer state (momentum/adaptive statistics) tu tieng Anh co the lam hoi
+  tu (converge) cham hon hoac kieu thay doi dang (unstable).
+- Reset optimizer giup training on dinh hon va hop hoi nhanh hon khi domain/language thay doi.
+
+Ghi chu:
+- Chi thay doi 1 vi tri trong training loop; khong thay doi kien truc model hay token/vocab.
+
+
+Gop 2000 VI + 2000 EN vao 1 dataset (metadata chung)
+--------------------------------------------------------
+Muc tieu:
+- Tranh tinh trang model bi "ngả" doc VI khi dau vao la EN (và nguoc lai).
+- Dung token ngon ngu `<en>` / `<vi>` de phan biet.
+
+1) Dinh dang `metadata.csv` (1 file chung)
+- Dat cac wav cua EN+VI vao cung thu muc (vi du: `data/combined/`), giong nhau ve cach dat ten.
+- Tao `metadata.csv` trong thu muc do voi format moi dong:
+  - `id.wav|en|<text_en>`
+  - `id.wav|vi|<text_vi>`
+- `id` co the la `LJ001-0001` (kieu LJSpeech) hoac `0.wav` (kieu dataset VI).
+  - Preprocess se lay `Path(id).stem` de khop voi `dataset.pkl` (khong bi lech `0` vs `0.wav`).
+
+2) Chay preprocess
+- Vi preprocess da ho tro "lang per line", ban co the chay 1 lan:
+  - `python eden_base/eden-tts/preprocess_ljs.py --wav_path "PATH_TO_COMBINED_FOLDER" --lang en`
+- Thuc te `--lang` chi la fallback neu metadata khong co cot lang.
+
+3) Sau khi preprocess xong thi train/tinh chinh bang checkpoint
+- Train model bilingual voi phone ids da duoc prefix `<en>/<vi>` tu metadata.
+- Khi inference, bat buoc phai truyen `--lang en|vi` (vi `inference.py` hien tai dung lang global).
+
+Workflow thay the: preprocess EN roi preprocess VI (append)
+------------------------------------------------------------
+- Nếu bạn muốn preprocess theo từng dataset (EN và VI) nhưng vẫn gộp vào cùng `eden_base/eden-tts/data/ljs`,
+  dùng cờ `--append` để `preprocess_ljs.py` không ghi đè `dataset.pkl`.
+- Nguyên tắc quan trọng để không bị ghi đè file `.npy`:
+  `id` (stem của wav) của EN và VI phải KHÁC nhau (ví dụ offset EN: `0.wav..1999.wav` -> `2000.wav..3999.wav`).
+- Lệnh mẫu (PowerShell):
+  - `python eden_base/eden-tts/preprocess_ljs.py --wav_path "PATH_EN" --lang en`
+  - `python eden_base/eden-tts/preprocess_ljs.py --wav_path "PATH_VI" --lang vi --append`
+
+Fix lỗi thiếu `phone/mask` khi preprocess (metadata BOM)
+--------------------------------------------------------
+- Phát hiện: `dataset_en_2k/metadata.csv` có ký tự BOM `\ufeff` ở đầu dòng đầu (trước `LJ002-0001.wav`),
+  khiến id bị dính ký tự lạ và sinh file `phone/mask` với tên không khớp (`LJ002-0001.npy` thiếu).
+- Fix trong `eden_base/eden-tts/preprocess_ljs.py`:
+  - khi parse `raw_id`, mình `replace("\ufeff", "")` và `strip()` trước khi lấy `Path(raw_id).stem`.
+- Ngoài ra: preprocess `--append` cũng được chỉnh để không bỏ qua id đã có trong `dataset.pkl`
+  nhưng đang thiếu `phone/*.npy` hoặc `mask/*.npy` (repair missing).
